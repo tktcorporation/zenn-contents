@@ -12,7 +12,7 @@ published: false
 - Ghostty から入ったコンテナでは、Herdr でコピーできた。
 - Herdr を介さずに OSC 52 という制御シーケンスを送って比べた。Terminal.app では、コンテナの中から送っても Mac 上で直接送ってもクリップボードが変わらなかった。Ghostty ではどちらも変わった。
 - 調べると、Mac 上の Herdr は `pbcopy` でクリップボードに書く。コンテナの中では Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む。Terminal.app は OSC 52 を無視するので、コンテナの中からのコピーだけが届かない。
-- 手元では、Ghostty に切り替えるとコピーできた。OSC 52 を受け付けるほかのターミナルでも同じはず（未検証）。
+- 手元では、Ghostty に切り替えると Herdr でコピーできた。OSC 52 を受け付けるほかのターミナルでも同じはず（未検証）。
 
 ## 手元で起きたこと
 
@@ -27,7 +27,15 @@ Dev Container 内で Herdr を使っていたら、ペインの文字をドラ�
 | Herdr | 0.9.5 |
 | コンテナへの入り方 | `devcontainer exec --workspace-folder . bash` |
 | コピーできなかったターミナル | Terminal.app |
-| コピーできたターミナル | Ghostty |
+| コピーできたターミナル | Ghostty（Herdr で確認） |
+| コンテナのイメージ | `mcr.microsoft.com/devcontainers/base:bookworm` |
+
+Dev Container が関係するかを確かめるため、コンテナを使わず、Terminal.app 上で直接 Herdr と Codex を使いました。どちらも普通にコピーできました。続けて、同じ Terminal.app で `devcontainer exec --workspace-folder . bash` を実行してコンテナに入りました。そこで Herdr と Codex を使うと、どちらもコピーできなくなりました。手元では、Dev Container を通したときだけ起きる現象でした。
+
+| Herdr や Codex を動かす場所 | Terminal.app | Ghostty |
+| --- | --- | --- |
+| Mac 上で直接 | コピーできた | 試していない |
+| Dev Container の中 | コピーできない | コピーできた（Herdr で確認） |
 
 ## Terminal.app で、Herdr の外と中からコピーを試した
 
@@ -66,7 +74,7 @@ Terminal.app は、コンテナを通さずに Mac 上で直接送った OSC 52 
 
 ### コンテナの中の Herdr は OSC 52 でコピーを頼む
 
-[Herdr 0.9.5 のコピー処理](https://github.com/herdrdev/herdr/blob/v0.9.5/src/selection.rs#L337-L379)を読むと、まず OS のコピー機能で書き込み、それが失敗したときだけ OSC 52 でターミナルにコピーを頼む作りでした。ただし、リモートらしい環境では OS のコピー機能を飛ばし、最初から OSC 52 を使います。判定に使うのは、`SSH_CONNECTION`・`SSH_TTY`・`VSCODE_IPC_HOOK_CLI` のどれかが設定されていることと、WSL の上で動いていることです。これを読んだあと、Terminal.app で `VSCODE_IPC_HOOK_CLI` を設定した別セッションを作り、OSC 52 を使う経路に固定してドラッグコピーを試しました。この場合もコピーできませんでした。
+[Herdr 0.9.5 のコピー処理](https://github.com/herdrdev/herdr/blob/v0.9.5/src/selection.rs#L337-L379)を読むと、まず OS のコピー機能で書き込み、それが失敗したときだけ OSC 52 でターミナルにコピーを頼む作りでした。ただし、リモートらしい環境では OS のコピー機能を飛ばし、最初から OSC 52 を使います。判定に使うのは、`SSH_CONNECTION`・`SSH_TTY`・`VSCODE_IPC_HOOK_CLI` のどれかが設定されていることと、WSL の上で動いていることです。これを読んだあと、Terminal.app から入ったコンテナの中で `VSCODE_IPC_HOOK_CLI` を設定した別セッションを作りました。OSC 52 を使う経路に固定して、ドラッグコピーを試すためです。この場合もコピーできませんでした。
 
 OS のコピー機能の中身も読みました。[Linux 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/linux.rs)は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)は `pbcopy` を使います。手元のコンテナにはどちらの変数もなかったので、コードどおりなら、OS のコピー機能は失敗して OSC 52 へ回ります。そのため、コピーできるかどうかは、外側のターミナルが OSC 52 を受け付けるかで決まります。
 
@@ -83,14 +91,7 @@ VS Code からは開いていません。コードの上では、VS Code から�
 
 ## Dev Container 特有の現象か
 
-確かめるため、コンテナを使わず、Terminal.app 上で直接 Herdr と Codex を使いました。どちらも普通にコピーできました。続けて、同じ Terminal.app で `devcontainer exec --workspace-folder . bash` を実行してコンテナに入りました。そこで Herdr と Codex を使うと、どちらもコピーできなくなりました。手元では、Dev Container を通したときだけ起きる現象でした。
-
-| Herdr や Codex を動かす場所 | Terminal.app | Ghostty |
-| --- | --- | --- |
-| Mac 上で直接 | コピーできた | 試していない |
-| Dev Container の中 | コピーできない | コピーできた（Herdr で確認） |
-
-この違いは、上で調べたコピーの経路で説明できます。Mac 上で直接動く Herdr は、[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)の OS のコピー機能（`pbcopy`）でクリップボードに書くので、ターミナルが OSC 52 を受け付けるかに左右されません。コンテナの中では OS のコピー機能が使えず、OSC 52 に頼るので、OSC 52 を無視する Terminal.app ではコピーが届きません。つまり、起きるのは次の 2 つが重なったときです。
+「手元で起きたこと」で見たとおり、Terminal.app でコピーできなくなるのは Dev Container を通したときだけでした。この違いは、上で調べたコピーの経路で説明できます。Mac 上で直接動く Herdr は、[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)の OS のコピー機能（`pbcopy`）でクリップボードに書くので、ターミナルが OSC 52 を受け付けるかに左右されません。コンテナの中では OS のコピー機能が使えず、OSC 52 に頼るので、OSC 52 を無視する Terminal.app ではコピーが届きません。つまり、起きるのは次の 2 つが重なったときです。
 
 - Mac のクリップボードに直接書けない場所（手元では Dev Container）で動かしている
 - 外側のターミナルが OSC 52 を無視する（手元では Terminal.app）
@@ -99,8 +100,8 @@ SSH 先で動かす場合も、1 つ目の条件に当てはまるので、同�
 
 #2399 には、SSH と WSL を使わないローカルの macOS で再現したという報告もあります（Herdr 0.8.0 と Warp の組み合わせ）。手元の Mac 上で直接動かした Herdr 0.9.5 ではコピーできたので、この報告とは原因が異なると考えています。
 
-Codex でも同じパターンになったので、Herdr 特有の現象でもありません（Codex のコピー経路は調べていません）。
+Codex も、Terminal.app ではコンテナに入ったときだけコピーできなくなりました。そのため、Herdr だけで起きる現象ではないと考えています。Codex のコピー経路は調べていないので、原因が同じかは確かめていません。
 
 ## 回避策
 
-手元では、Ghostty に切り替えることでコピーできるようになりました。OSC 52 を受け付けるターミナルであれば、同じように解決するはずです（Ghostty 以外は試していません）。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継する osc52pty や CliPTY を挟む方法もあります。こちらは試していません。
+手元では、Ghostty に切り替えると、Herdr のコピーが効くようになりました（Codex は試していません）。OSC 52 を受け付けるターミナルであれば、同じように解決するはずです（Ghostty 以外は試していません）。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継する osc52pty や CliPTY を挟む方法もあります。こちらは試していません。
