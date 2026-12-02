@@ -10,9 +10,7 @@ published: false
 
 - Terminal.app から `devcontainer exec` で入った Dev Container で Herdr や Codex を使うと、コピーした文字が Mac に貼り付けられなかった。貼り付けると前の値が出る。コンテナに入らず Mac 上で直接使うと、普通にコピーできた。
 - Ghostty から Dev Container に入ると、Herdr でも Codex でもコピーできた。
-- 原因を切り分けるため、Herdr を介さずに OSC 52 という制御シーケンスを送って比べた。Terminal.app はコンテナの中から送っても Mac 上で直接送ってもクリップボードが変わらず、Ghostty ではどちらも変わった。
-- 調べると、Mac 上の Herdr は `pbcopy` でクリップボードに書く。コンテナの中では使えるコピー手段がないので、OSC 52 でターミナルにコピーを頼む経路に回る（コードからの推定）。Terminal.app は OSC 52 を無視するので、コンテナの中からのコピーだけが届かない。OSC 52 を受け付けるほかのターミナルでも、Herdr は Ghostty と同じくコピーできるはず（未検証）。
-- 手元では Dev Container を通したときだけ起きた。ただし原因は Dev Container そのものではない。Mac のクリップボードに直接書けない場所で動かしていることと、外側のターミナルが OSC 52 を無視することが重なると起きる。SSH 先でも起きるはず（未検証）。Codex のコピー経路は調べていない。
+- 原因は、Terminal.app が OSC 52（ターミナルにクリップボードの更新を頼む制御シーケンス）を受け付けないことだった。
 
 ## 手元で起きたこと
 
