@@ -25,6 +25,7 @@ Dev Container 内で Herdr を使っていたら、ペインの文字をドラ�
 | Ghostty | 1.4.0 |
 | devcontainer CLI | 0.91.0 |
 | Herdr | 0.9.5 |
+| Codex CLI | 0.172.0 |
 | コンテナへの入り方 | `devcontainer exec --workspace-folder . bash` |
 | コピーできなかったターミナル | Terminal.app |
 | コピーできたターミナル | Ghostty（Herdr で確認） |
