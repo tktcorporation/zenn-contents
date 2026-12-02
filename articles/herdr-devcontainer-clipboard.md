@@ -8,7 +8,7 @@ published: false
 
 ## TL;DR
 
-- Terminal.app から `devcontainer exec` で入った Dev Container で Herdr や Codex を使うと、コピーした文字が Mac に貼り付けられなかった。貼り付けると前の値が出る。コンテナに入らず Mac 上で直接使うと、普通にコピーできた。
+- Terminal.app から `devcontainer exec` で Dev Container に入り、Herdr や Codex でコピーすると、文字が Mac のクリップボードに入らなかった。貼り付けると前の値が出る。コンテナに入らず Mac 上で直接使うと、普通にコピーできた。
 - Ghostty から Dev Container に入ると、Herdr でも Codex でもコピーできた。
 - 原因は、Terminal.app が OSC 52（ターミナルにクリップボードの更新を頼む制御シーケンス）を受け付けないことだった。
 
@@ -36,7 +36,7 @@ Dev Container が関係するかを確かめるため、コンテナを使わず
 
 ## Terminal.app から入ったコンテナで、Herdr のコピー方法を一通り試した
 
-まず、Terminal.app から入ったコンテナで、Herdr のコピー方法を一通り試しました。そのうち 1 つは、[OSC 52](https://ghostty.org/docs/vt/osc/52) を自分で送る方法です。OSC 52 は、ターミナル内のプログラムが外側のターミナルにクリップボードの更新を頼むための制御シーケンスです。ターミナルが受け付ければ、次のコマンドで手元のクリップボードが `herdr-test` に置き換わります。
+試した方法のうち 1 つは、[OSC 52](https://ghostty.org/docs/vt/osc/52) を自分で送る方法です。OSC 52 は、ターミナル内のプログラムが外側のターミナルにクリップボードの更新を頼むための制御シーケンスです。ターミナルが受け付ければ、次のコマンドで手元のクリップボードが `herdr-test` に置き換わります。
 
 ```sh
 printf '\033]52;c;%s\007' "$(printf %s herdr-test | base64)"
@@ -48,21 +48,21 @@ printf '\033]52;c;%s\007' "$(printf %s herdr-test | base64)"
 | --- | --- |
 | Herdr のペイン内の文字をドラッグしてマウスを離す | 文字は選択できた。貼り付けると前の値が出た |
 | Herdr のコピーモードで範囲を選び、`y` でコピーする | 貼り付けると前の値が出た |
-| Herdr のペイン内で、別の文字列を OSC 52 で直接送る | 貼り付けると前の値（テスト用にコピーしてあったコマンド全文）が出た |
+| Herdr のペイン内で、上のコマンドを別の文字列に変えて実行する | 貼り付けると前の値（コマンドを貼り付けるためにコピーしていた、コマンドの全文）が出た |
 | Shift を押しながらドラッグする | Herdr の自動コピー処理が動いた。貼り付けると前の値が出た |
 
 どの方法でもコピーできませんでした。
 
 ## Terminal.app と Ghostty で、OSC 52 だけを比べた
 
-Herdr の問題か、ターミナルの問題かを切り分けるため、Herdr を使わずに、OSC 52 だけを 2 つのターミナルで比べました。クリップボードを `before` にしてから OSC 52 を送り、`pbpaste` でクリップボードの中身を読みます。コンテナの中から `devcontainer exec` で送る場合と、Mac 上で直接送る場合の両方を試しました。Mac 上で直接送るときは、区別できるように `herdr-test` の代わりに `host-test` を送りました。
+Herdr の問題か、ターミナルの問題かを切り分けるため、Herdr を使わずに、OSC 52 だけを 2 つのターミナルで比べました。クリップボードを `before` にしてから OSC 52 を送り、Mac 側で `pbpaste` を実行してクリップボードの中身を読みます。コンテナの中から `devcontainer exec` で送る場合と、Mac 上で直接送る場合の両方を試しました。Mac 上で直接送るときは、区別できるように `herdr-test` の代わりに `host-test` を送りました。
 
 | OSC 52 を送った場所 | Terminal.app | Ghostty |
 | --- | --- | --- |
 | コンテナの中 | `before` のまま | `herdr-test` に変わった |
 | Mac 上で直接 | `before` のまま | `host-test` に変わった |
 
-Terminal.app は、コンテナを通さずに Mac 上で直接送った OSC 52 も無視しました。OSC 52 を止めていたのは、Herdr でも Dev Container の通り道でもなく、Terminal.app です。Ghostty はどちらも受け付けました。
+Terminal.app は、コンテナを通さずに Mac 上で直接送った OSC 52 も無視しました。OSC 52 を止めていたのは、Herdr でも `devcontainer exec` の経路でもなく、Terminal.app です。Ghostty はどちらも受け付けました。
 
 ## 調べてわかった理由
 
@@ -70,11 +70,11 @@ Terminal.app は、コンテナを通さずに Mac 上で直接送った OSC 52 
 
 [Herdr 0.9.5 のコピー処理](https://github.com/herdrdev/herdr/blob/v0.9.5/src/selection.rs#L337-L379)を読むと、まず OS のコピー機能で書き込み、それが失敗したときだけ OSC 52 でターミナルにコピーを頼む作りでした。ただし、リモートらしい環境では OS のコピー機能を飛ばし、最初から OSC 52 を使います。判定に使うのは、`SSH_CONNECTION`・`SSH_TTY`・`VSCODE_IPC_HOOK_CLI` のどれかが設定されていることと、WSL の上で動いていることです。
 
-これを読んだあと、Terminal.app から入ったコンテナの中で `VSCODE_IPC_HOOK_CLI` を設定した別セッションを作りました。OSC 52 を使う経路に固定して、ドラッグコピーを試すためです。この場合もコピーできませんでした。
-
 OS のコピー機能の中身も読みました。[Linux 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/linux.rs)は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)は `pbcopy` を使います。
 
 手元のコンテナで環境変数を確かめました。`DISPLAY` と `WAYLAND_DISPLAY` はなく、OSC 52 を優先する判定に使う 3 つの変数もありませんでした。コードどおりなら、OS のコピー機能は失敗して OSC 52 へ回ります。つまり、コピーできるかどうかは、外側のターミナルが OSC 52 を受け付けるかで決まります。
+
+念のため、Terminal.app から入ったコンテナの中で `VSCODE_IPC_HOOK_CLI` を設定した別セッションも作り、OSC 52 を優先する経路に固定してドラッグコピーを試しました。この場合もコピーできませんでした。
 
 VS Code から開いた場合は試していません。VS Code の統合ターミナルでは `VSCODE_IPC_HOOK_CLI` が設定されるはずなので、Herdr は最初から OSC 52 を使います。そのため、コピーできるかは統合ターミナルの OSC 52 対応で決まるはずです。
 
@@ -100,10 +100,10 @@ Terminal.app が OSC 52 に対応していないことは、ほかのツール�
 
 SSH 先で動かす場合も、1 つ目の条件に当てはまるので、同じことが起きるはずです（試していません）。[Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) でもメンテナーが、SSH や WSL ではネイティブのクリップボードがリモート側のものなので、ホストへのコピーには外側のターミナルの OSC 52 対応が要ると説明しています。
 
-#2399 には、SSH と WSL を使わないローカルの macOS で再現したという報告もあります（Herdr 0.8.0 と Warp の組み合わせ）。報告者は、Warp に OSC 52 を直接送るとコピーできたことを確かめています。ターミナルが OSC 52 を無視する今回とは、原因が異なります。
+なお #2399 には、ローカルの macOS で Herdr のコピーが効かなかったという報告があります。コンテナと SSH は使っておらず、Herdr 0.8.0 と Warp の組み合わせです。ただし報告者は、Warp に OSC 52 を直接送るとコピーできたことを確かめています。ターミナルが OSC 52 を無視する上の 2 条件とは別の原因で、手元の Herdr 0.9.5 では Mac 上で直接使うとコピーできました。
 
 Codex も、Terminal.app ではコンテナに入ったときだけコピーできなくなり、Ghostty から入ったコンテナではコピーできました。Herdr と同じ結果なので、Herdr だけで起きる現象ではないと考えています。Codex のコピー経路は調べていないので、原因が同じかは確かめていません。
 
-## 回避策
+## 回避策: OSC 52 を受け付けるターミナルを使う
 
 手元では、Ghostty に切り替えると、Herdr と Codex のコピーが効くようになりました。Herdr は、コードどおりなら OSC 52 を受け付けるほかのターミナルでも同じように解決するはずです。ただし、Ghostty 以外は試しておらず、Codex はコピーの経路を調べていません。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継する osc52pty や CliPTY を挟む方法もあります。こちらは試していません。
