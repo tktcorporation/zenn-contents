@@ -9,7 +9,8 @@ published: false
 ## TL;DR
 
 - 症状は、Dev Container 内の Herdr でペインの文字を選択してコピーしても、Mac のクリップボードが更新されないこと。貼り付けると前の値が出る。Dev Container 内の Codex でも同じ症状が出た。
-- コンテナの中からは Mac のクリップボードを直接操作できないので、Herdr のコピーは OSC 52 でターミナルへ頼む経路になる。SSH 先で動かす場合も同じ。
+- Dev Container 特有の現象ではない。Mac のクリップボードに直接書けない場所で Herdr を動かし、外側のターミナルが OSC 52 を無視すると起きる。Dev Container はその一例で、SSH 先でも同じ条件になる。
+- コンテナの中からは Mac のクリップボードを直接操作できないので、Herdr のコピーは OSC 52 でターミナルへ頼む経路になる。
 - Terminal.app は OSC 52 を無視する。Herdr を使わずにコンテナのシェルから直接 OSC 52 を送っても、クリップボードは変わらなかった。
 - 回避策は、OSC 52 を受け付けるターミナルに切り替えること。Ghostty に切り替えると、Herdr のドラッグコピーで Mac に貼り付けられた。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継するツールを挟む方法もある（未検証）。
 
@@ -54,7 +55,24 @@ Herdr 0.9.5 は `VSCODE_IPC_HOOK_CLI` が設定されていると OSC 52 を優�
 
 Linux 版の OS のコピー機能は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。Dev Container には通常どちらの変数もないので、OS のコピー機能は失敗し、OSC 52 へ回ります。そのため、外側のターミナルが OSC 52 を受け付けるかどうかで結果が決まります。X11 を転送するなどして `xclip` などが成功すると、OSC 52 は送られません。この場合、コピーが Mac に届くかは、転送先の X サーバーがクリップボードを同期するかで決まります。
 
-Mac 上で直接 Herdr を動かす場合は `pbcopy` が使えるので、コードの上では OSC 52 なしでコピーできます。ただし [Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) には、SSH と WSL を使わないローカルの macOS で再現したという報告もあります（Herdr 0.8.0、Warp）。
+## Dev Container 特有の現象か
+
+Dev Container 特有の現象ではありません。起きる条件は、次の 2 つが重なることです。
+
+- Herdr が、Mac のクリップボードに直接書けない場所で動いている
+- 外側のターミナルが OSC 52 を無視する
+
+Dev Container は 1 つ目の条件を満たす場所の一例です。Herdr を動かす場所ごとに、コピーの経路と Terminal.app での結果をまとめると次のようになります。
+
+| Herdr を動かす場所 | コピーの経路 | Terminal.app でコピーできないか |
+| --- | --- | --- |
+| Dev Container の中 | OS のコピー機能が失敗し、OSC 52 に回る | できない（実測） |
+| SSH 先 | 最初から OSC 52 を使う | コードの上では同じ理由でできない（未検証） |
+| Mac 上で直接 | `pbcopy` で書き込む | コードの上ではコピーできる（未検証） |
+
+Mac 上で直接動かす場合も、問題が出ないとは言い切れません。[Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) には、SSH と WSL を使わないローカルの macOS で再現したという報告があります（Herdr 0.8.0、Warp）。この報告の原因は、この記事の経路とは別の可能性があります。
+
+同じ理由で、Herdr 特有の現象でもありません。Dev Container 内の Codex でも同じ症状が出ており、Herdr を使わずに送った OSC 52 も Terminal.app では効きませんでした。
 
 ## Ghostty でコピーできるのは OSC 52 を受け付けるから
 
