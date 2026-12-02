@@ -9,8 +9,9 @@ published: false
 ## TL;DR
 
 - Terminal.app から入った Dev Container で Herdr を使うと、ペインの文字をコピーしても Mac のクリップボードが更新されなかった。Ghostty から入るとコピーできた。
-- 調べると、コンテナの中の Herdr は Mac のクリップボードに直接書けないので、OSC 52 という制御シーケンスでターミナルにコピーを頼んでいた。Terminal.app はこの OSC 52 を無視する。
-- そのため、Dev Container 特有の現象ではない。Mac のクリップボードに直接書けない場所で動かし、外側のターミナルが OSC 52 を無視すると起きる。手元で確かめたのは Dev Container だけだが、SSH 先でも同じ条件になる。
+- Herdr を介さずに OSC 52 という制御シーケンスを送っても、Terminal.app ではクリップボードが変わらなかった。
+- 調べると、コンテナの中の Herdr は Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む作りだった。Terminal.app が OSC 52 に対応していないことは、ほかのツールも前提にしていた。
+- そのため、Dev Container 特有の現象ではないと考えている。Mac のクリップボードに直接書けない場所で動かし、外側のターミナルが OSC 52 を無視すると起きるはず。手元で確かめたのは Dev Container だけで、SSH 先も同じ条件になるというのはコードからの推定。
 - 回避策は、OSC 52 を受け付けるターミナルに切り替えること。
 
 ## 手元で起きたこと
@@ -51,7 +52,7 @@ Herdr を使わずに送った OSC 52 も効きませんでした。一方、同
 
 [Herdr 0.9.5 のコピー処理](https://github.com/herdrdev/herdr/blob/v0.9.5/src/selection.rs#L337-L379)を読むと、まず OS のコピー機能で書き込み、それが失敗したときだけ OSC 52 でターミナルにコピーを頼む作りでした。ただし、リモートらしい環境では OS のコピー機能を飛ばし、最初から OSC 52 を使います。判定に使うのは、`SSH_CONNECTION`・`SSH_TTY`・`VSCODE_IPC_HOOK_CLI` のどれかが設定されていることと、WSL の上で動いていることです。切り分けで `VSCODE_IPC_HOOK_CLI` を設定したのは、この OSC 52 を使う経路に固定するためでした。
 
-Linux 版の OS のコピー機能は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。手元の Dev Container にはどちらの変数もないので、OS のコピー機能は失敗し、OSC 52 へ回ります。つまり、コピーできるかどうかは、外側のターミナルが OSC 52 を受け付けるかで決まります。
+Linux 版の OS のコピー機能は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。Dev Container には通常どちらの変数もないので、コード上は OS のコピー機能が失敗し、OSC 52 へ回る作りです。そうであれば、コピーできるかどうかは、外側のターミナルが OSC 52 を受け付けるかで決まります。
 
 なお、X11 を転送するなどして `xclip` などが成功する構成では、OSC 52 は送られません。この場合、コピーが Mac に届くかは、転送先の X サーバーがクリップボードを同期するかで決まります。
 
@@ -62,11 +63,11 @@ Linux 版の OS のコピー機能は、`WAYLAND_DISPLAY` があれば `wl-copy`
 - [jcode #505](https://github.com/1jehuang/jcode/issues/505)：Terminal.app でドラッグ選択するとコピー済みと表示されるものの、クリップボードは変わらないという報告。報告者は、その環境の Terminal.app が OSC 52 を受け付けなかったと説明している。
 - [Hermes Agent #15664](https://github.com/NousResearch/hermes-agent/issues/15664)：Terminal.app で `/copy` を実行した後にクリップボードが更新されない事例。
 
-一方、Ghostty は [`clipboard-write` 設定](https://ghostty.org/docs/config/reference#clipboard-write)の既定で OSC 52 の書き込みを許可しています。Ghostty でコピーできたのは、この違いによるものです。
+一方、Ghostty は [`clipboard-write` 設定](https://ghostty.org/docs/config/reference#clipboard-write)の既定で OSC 52 の書き込みを許可しています。Ghostty でコピーできたのは、この違いによるものと考えています。
 
 ## Dev Container 特有の現象か
 
-手元で確かめたのは Dev Container だけです。ただ、上の理由を踏まえると、Dev Container 特有の現象ではありません。起きる条件は、次の 2 つが重なることです。
+手元で確かめたのは Dev Container だけです。ただ、上の理由から、Dev Container に限らず起きると考えています。起きる条件は、次の 2 つが重なることです。
 
 - Herdr が、Mac のクリップボードに直接書けない場所で動いている
 - 外側のターミナルが OSC 52 を無視する
@@ -75,9 +76,9 @@ Herdr を動かす場所ごとに、コピーの経路と Terminal.app での結
 
 | Herdr を動かす場所 | コピーの経路 | Terminal.app での結果 |
 | --- | --- | --- |
-| Dev Container の中 | OS のコピー機能が失敗し、OSC 52 に回る | コピーできない（手元で確認） |
-| SSH 先 | 最初から OSC 52 を使う | コピーできない（コードからの推定、未検証） |
-| Mac 上で直接 | `pbcopy` で書き込む | コピーできる（コードからの推定、未検証） |
+| Dev Container の中 | OS のコピー機能が失敗し、OSC 52 に回る（コードからの推定） | コピーできない（手元で確認） |
+| SSH 先 | 最初から OSC 52 を使う（コードからの推定） | コピーできない（コードからの推定、未検証） |
+| Mac 上で直接 | `pbcopy` で書き込む（コードからの推定） | コピーできる（コードからの推定、未検証） |
 
 SSH 先については、[Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) でメンテナーも同じ説明をしています。SSH や WSL ではネイティブのクリップボードがリモート側のものなので、ホストへのコピーには外側のターミナルの OSC 52 対応が要る、という説明です。また、OSC 52 は一方向なので、手元のクリップボードの更新を Herdr 側では確かめられないとも書いています。
 
