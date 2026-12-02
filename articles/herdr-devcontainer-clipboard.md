@@ -11,8 +11,8 @@ published: false
 - Terminal.app で、Mac 上で直接 Herdr や Codex を使うとコピーできた。`devcontainer exec` でコンテナに入ってから使うと、どちらもコピーできなくなった。手元の Terminal.app では、Dev Container を通したときだけ起きた。
 - Ghostty から入ったコンテナでは、Herdr でも Codex でもコピーできた。
 - Herdr を介さずに OSC 52 という制御シーケンスを送って比べた。Terminal.app では、コンテナの中から送っても Mac 上で直接送ってもクリップボードが変わらなかった。Ghostty ではどちらも変わった。
-- 調べると、Mac 上の Herdr は `pbcopy` でクリップボードに書く。コンテナの中では Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む。Terminal.app は OSC 52 を無視するので、コンテナの中からのコピーだけが届かない。原因は Dev Container そのものではなく、この 2 つの重なりなので、SSH 先でも起きるはず（未検証）。
-- 手元では、Ghostty に切り替えると Herdr と Codex でコピーできた。OSC 52 を受け付けるほかのターミナルでも同じはず（未検証）。
+- 調べると、Mac 上の Herdr は `pbcopy` でクリップボードに書く。コンテナの中では Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む。Terminal.app は OSC 52 を無視するので、コンテナの中からのコピーだけが届かない。原因は Dev Container そのものではなく、この 2 つの重なりなので、SSH 先でも起きるはず（未検証）。Codex のコピー経路は調べていない。
+- 手元では、Ghostty に切り替えると Herdr と Codex でコピーできた。Herdr は、OSC 52 を受け付けるほかのターミナルでも同じはず（未検証）。
 
 ## 手元で起きたこと
 
@@ -27,8 +27,6 @@ Dev Container 内で Herdr を使っていたら、ペインの文字をドラ�
 | Herdr | 0.9.5 |
 | Codex CLI | 0.172.0 |
 | コンテナへの入り方 | `devcontainer exec --workspace-folder . bash` |
-| コピーできなかったターミナル | Terminal.app |
-| コピーできたターミナル | Ghostty |
 | コンテナのイメージ | `mcr.microsoft.com/devcontainers/base:bookworm` |
 
 Dev Container が関係するかを確かめるため、コンテナを使わず、Terminal.app 上で直接 Herdr と Codex を使いました。どちらも普通にコピーできました。続けて、同じ Terminal.app で `devcontainer exec --workspace-folder . bash` を実行してコンテナに入りました。そこで Herdr と Codex を使うと、どちらもコピーできなくなりました。手元では、Dev Container を通したときだけ起きる現象でした。
@@ -79,7 +77,7 @@ Terminal.app は、コンテナを通さずに Mac 上で直接送った OSC 52 
 
 OS のコピー機能の中身も読みました。[Linux 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/linux.rs)は、`WAYLAND_DISPLAY` があれば `wl-copy` を、`DISPLAY` があれば `xclip` か `xsel` を使います。[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)は `pbcopy` を使います。手元のコンテナにはどちらの変数もなかったので、コードどおりなら、OS のコピー機能は失敗して OSC 52 へ回ります。そのため、コピーできるかどうかは、外側のターミナルが OSC 52 を受け付けるかで決まります。
 
-VS Code からは開いていません。VS Code の統合ターミナルでは `VSCODE_IPC_HOOK_CLI` が設定されるので、Herdr は最初から OSC 52 を使う経路になるはずです。この場合の外側のターミナルは VS Code の統合ターミナルなので、コピーできるかは統合ターミナルの OSC 52 対応で決まります（未検証）。
+VS Code からは開いていません。VS Code の統合ターミナルでは `VSCODE_IPC_HOOK_CLI` が設定されるはずなので、Herdr は最初から OSC 52 を使う経路になるはずです。この場合の外側のターミナルは VS Code の統合ターミナルなので、コピーできるかは統合ターミナルの OSC 52 対応で決まります（未検証）。
 
 ### Terminal.app は OSC 52 を無視する
 
@@ -105,4 +103,4 @@ Codex も、Terminal.app ではコンテナに入ったときだけコピーで�
 
 ## 回避策
 
-手元では、Ghostty に切り替えると、Herdr と Codex のコピーが効くようになりました。OSC 52 を受け付けるターミナルであれば、同じように解決するはずです（Ghostty 以外は試していません）。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継する osc52pty や CliPTY を挟む方法もあります。こちらは試していません。
+手元では、Ghostty に切り替えると、Herdr と Codex のコピーが効くようになりました。Herdr はコードどおりなら、OSC 52 を受け付けるターミナルであれば同じように解決するはずです（Ghostty 以外は試していません。Codex は経路を調べていません）。Terminal.app のまま使うなら、OSC 52 を `pbcopy` へ中継する osc52pty や CliPTY を挟む方法もあります。こちらは試していません。
