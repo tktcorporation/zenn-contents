@@ -8,10 +8,10 @@ published: false
 
 ## TL;DR
 
-- Terminal.app から入った Dev Container で Herdr を使うと、ペインの文字をコピーしても Mac のクリップボードが更新されなかった。Ghostty から入るとコピーできた。
+- Terminal.app で、Mac 上で直接 Herdr や Codex を使うとコピーできた。`devcontainer exec` でコンテナに入ってから使うと、どちらもコピーできなくなった。Dev Container を通したときだけ起きる現象だった。
+- Ghostty から入ったコンテナでは、Herdr でコピーできた。
 - Herdr を介さずに OSC 52 という制御シーケンスを送って比べた。Terminal.app では、コンテナの中から送っても Mac 上で直接送ってもクリップボードが変わらなかった。Ghostty ではどちらも変わった。
-- 調べると、コンテナの中の Herdr は Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む作りだった。コンテナには `DISPLAY` などの変数がなく、OS のコピー機能は使えない。
-- そのため、Dev Container 特有の現象ではないと考えている。Mac のクリップボードに直接書けない場所で動かし、外側のターミナルが OSC 52 を無視すると起きるはず。Herdr で確かめたのは Dev Container だけで、SSH 先も同じ条件になるというのはコードからの推定。
+- 調べると、Mac 上の Herdr は `pbcopy` でクリップボードに書く。コンテナの中では Mac のクリップボードに直接書けないので、OSC 52 でターミナルにコピーを頼む。Terminal.app は OSC 52 を無視するので、コンテナの中からのコピーだけが届かない。
 - 手元では、Ghostty に切り替えるとコピーできた。OSC 52 を受け付けるほかのターミナルでも同じはず（未検証）。
 
 ## 手元で起きたこと
@@ -83,24 +83,23 @@ VS Code からは開いていません。コードの上では、VS Code から�
 
 ## Dev Container 特有の現象か
 
-Herdr で確かめたのは Dev Container だけです。ただ、上の理由から、Dev Container に限らず起きると考えています。起きる条件は、次の 2 つが重なることです。
+確かめるため、コンテナを使わず、Terminal.app 上で直接 Herdr と Codex を使いました。どちらも普通にコピーできました。続けて、同じ Terminal.app で `devcontainer exec --workspace-folder . bash` を実行してコンテナに入りました。そこで Herdr と Codex を使うと、どちらもコピーできなくなりました。手元では、Dev Container を通したときだけ起きる現象でした。
 
-- Herdr が、Mac のクリップボードに直接書けない場所で動いている
-- 外側のターミナルが OSC 52 を無視する
-
-Herdr を動かす場所ごとに、コピーの経路と Terminal.app での結果をまとめると次のようになります。
-
-| Herdr を動かす場所 | コピーの経路 | Terminal.app での結果 |
+| Herdr や Codex を動かす場所 | Terminal.app | Ghostty |
 | --- | --- | --- |
-| Dev Container の中（Terminal.app から `devcontainer exec`） | OS のコピー機能が失敗し、OSC 52 に回る（経路はコードから、変数がないことは手元で確認） | コピーできない（手元で確認） |
-| SSH 先 | 最初から OSC 52 を使う（コードからの推定） | コピーできない（コードからの推定、未検証） |
-| Mac 上で直接 | `pbcopy` で書き込む（コードからの推定） | コピーできる（コードからの推定、未検証） |
+| Mac 上で直接 | コピーできた | 試していない |
+| Dev Container の中 | コピーできない | コピーできた（Herdr で確認） |
 
-SSH 先については、[Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) でメンテナーも同じ説明をしています。SSH や WSL ではネイティブのクリップボードがリモート側のものなので、ホストへのコピーには外側のターミナルの OSC 52 対応が要る、という説明です。また、OSC 52 は一方向なので、手元のクリップボードの更新を Herdr 側では確かめられないとも書いています。
+この違いは、上で調べたコピーの経路で説明できます。Mac 上で直接動く Herdr は、[macOS 版](https://github.com/herdrdev/herdr/blob/v0.9.5/src/platform/macos.rs)の OS のコピー機能（`pbcopy`）でクリップボードに書くので、ターミナルが OSC 52 を受け付けるかに左右されません。コンテナの中では OS のコピー機能が使えず、OSC 52 に頼るので、OSC 52 を無視する Terminal.app ではコピーが届きません。つまり、起きるのは次の 2 つが重なったときです。
 
-Mac 上で直接動かす場合も、問題が出ないとは言い切れません。#2399 には、ローカルの macOS で再現したという報告があります。SSH と WSL は使っておらず、Herdr 0.8.0 と Warp の組み合わせです。報告者は、コピー処理がクライアントへ届けた後で止まっていると見ています。この記事の経路（OSC 52 が無視される）とは原因が異なる見込みで、0.9.5 で再現するかは確かめていません。
+- Mac のクリップボードに直接書けない場所（手元では Dev Container）で動かしている
+- 外側のターミナルが OSC 52 を無視する（手元では Terminal.app）
 
-Herdr 特有の現象でもありません。Herdr を使わずに送った OSC 52 も、Terminal.app では効きませんでした。Terminal.app から入った Dev Container 内の Codex でも、同じ症状が出ています（Codex のコピー経路は調べていません）。
+SSH 先で動かす場合も、1 つ目の条件に当てはまるので、同じことが起きるはずです（試していません）。[Herdr #2399](https://github.com/herdrdev/herdr/issues/2399) でもメンテナーが、SSH や WSL ではネイティブのクリップボードがリモート側のものなので、ホストへのコピーには外側のターミナルの OSC 52 対応が要ると説明しています。
+
+#2399 には、SSH と WSL を使わないローカルの macOS で再現したという報告もあります（Herdr 0.8.0 と Warp の組み合わせ）。手元の Mac 上で直接動かした Herdr 0.9.5 ではコピーできたので、この報告とは原因が異なると考えています。
+
+Codex でも同じパターンになったので、Herdr 特有の現象でもありません（Codex のコピー経路は調べていません）。
 
 ## 回避策
 
