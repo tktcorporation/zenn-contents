@@ -1,5 +1,5 @@
 ---
-title: "Terminal.app から入った Dev Container で、Herdr や Codex のコピーが Mac に貼り付けられない"
+title: "Dev Container を使うと Herdr や Codex でコピーができない"
 emoji: "📋"
 type: "tech"
 topics: ["devcontainer", "macos", "ghostty", "terminal"]
