@@ -8,8 +8,8 @@ published: false
 
 ## TL;DR
 
-- Terminal.app から `devcontainer exec` で Dev Container に入り、Herdr や Codex でコピーすると Mac のクリップボードが更新されなかった。Terminal.app 上で直接動かしたときはコピーできた。
-- Ghostty から Dev Container に入ると、Herdr でも Codex でもコピーできた。
+- Terminal.app から `devcontainer exec` で Dev Container に入り、Herdr や Codex でコピーすると Mac のクリップボードが更新されなかった。Mac 上で直接動かしたときはコピーできた。
+- Ghostty では Mac 上の直接実行でも Dev Container の中でも、Herdr と Codex の両方でコピーできた。
 - 原因は、コンテナ内の Herdr が **OSC 52**（クリップボード更新を頼む制御シーケンス）を使い、Terminal.app がそれを無視するためだった。Codex のコピー経路は未調査。
 
 ## 手元で起きたこと
@@ -35,13 +35,13 @@ Dev Container の中で Herdr を使っていたところ、ペインの文字�
 
 ### Dev Container を通したときだけ起きる
 
-Dev Container が関係しているかを確かめるため、コンテナに入らず Terminal.app 上で直接 Herdr と Codex を動かしてみました。すると、どちらも普通にコピーできました。
+Dev Container が関係しているかを確かめるため、コンテナに入らず Mac 上で直接 Herdr と Codex を動かしてみました。Terminal.app でも Ghostty でも、どちらも普通にコピーできました。
 
 同じ Terminal.app から `devcontainer exec --workspace-folder . bash` でコンテナに入った途端、どちらもコピーできなくなります。手元では Dev Container を通したときだけ起きる現象でした。
 
 | 動かす場所 | Terminal.app | Ghostty |
 | --- | --- | --- |
-| Mac 上で直接 | コピーできた | 試していない（未検証） |
+| Mac 上で直接 | コピーできた | コピーできた |
 | Dev Container の中 | コピーできない | コピーできた |
 
 ## 原因の切り分け
@@ -90,7 +90,7 @@ Terminal.app は、コンテナを通さない Mac 上の直接実行でも OSC 
 
 ```mermaid
 flowchart LR
-  subgraph Direct["Mac 上で直接 (Terminal.app)"]
+  subgraph Direct["Mac 上で直接 (Terminal.app / Ghostty)"]
     H1["Herdr 0.9.5"] -->|"pbcopy"| CB1["Mac クリップボード (成功)"]
   end
   subgraph Container["Dev Container 内 (devcontainer exec)"]
